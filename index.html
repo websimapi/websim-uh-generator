@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uh Generator</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #000;
+            font-family: 'Arial', sans-serif;
+            cursor: pointer;
+            overflow: hidden;
+        }
+
+        #uh-display {
+            font-size: 8rem;
+            font-weight: bold;
+            text-align: center;
+            user-select: none;
+            transition: all 0.3s ease;
+            text-shadow: 0 0 20px currentColor;
+        }
+
+        #uh-display:hover {
+            transform: scale(1.1);
+        }
+
+        .spinning {
+            animation: spin 2s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .permission-buttons {
+            display: flex;
+            gap: 2rem;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .permission-button {
+            font-size: 4rem;
+            padding: 1rem 2rem;
+            background: none;
+            border: 3px solid currentColor;
+            color: #fff;
+            cursor: pointer;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .permission-button:hover {
+            transform: scale(1.1);
+            text-shadow: 0 0 20px currentColor;
+        }
+
+        .yes { color: #00ff00; }
+        .no { color: #ff0000; }
+
+        .recording {
+            color: #ff6b6b;
+            animation: pulse 1s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div id="uh-display">Uh</div>
+
+    <script>
+        const room = new WebsimSocket();
+        let currentIndex = 0;
+        let uhs = [];
+        let isRecording = false;
+        let mediaRecorder = null;
+        let audioChunks = [];
+
+        const display = document.getElementById('uh-display');
+
+        // Load existing Uhs
+        async function loadUhs() {
+            uhs = room.collection('uh').getList();
+            if (uhs.length === 0) {
+                showPermissionRequest();
+            } else {
+                showCurrentUh();
+            }
+        }
+
+        // Subscribe to changes
+        room.collection('uh').subscribe(function(updatedUhs) {
+            uhs = updatedUhs;
+            if (uhs.length > 0 && display.innerHTML.includes('Uh?')) {
+                showCurrentUh();
+            }
+        });
+
+        function showPermissionRequest() {
+            display.innerHTML = `
+                <div class="permission-buttons">
+                    <button class="permission-button yes" onclick="requestMicrophone()">Uh.</button>
+                    <button class="permission-button no" onclick="declinePermission()">Uh!</button>
+                </div>
+            `;
+        }
+
+        function declinePermission() {
+            display.innerHTML = 'Uh?';
+            display.style.color = '#666';
+            display.style.fontSize = '4rem';
+        }
+
+        async function requestMicrophone() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                startRecording(stream);
+            } catch (error) {
+                console.error('Microphone access denied:', error);
+                declinePermission();
+            }
+        }
+
+        function startRecording(stream) {
+            display.innerHTML = 'Uh';
+            display.className = 'spinning recording';
+            display.style.fontSize = '8rem';
+            
+            audioChunks = [];
+            mediaRecorder = new MediaRecorder(stream);
+            
+            mediaRecorder.ondataavailable = (event) => {
+                audioChunks.push(event.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                await processRecording(audioBlob);
+                stream.getTracks().forEach(track => track.stop());
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+
+            // Stop recording after silence or max time
+            setTimeout(() => {
+                if (isRecording) {
+                    stopRecording();
+                }
+            }, 3000); // Max 3 seconds
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && isRecording) {
+                mediaRecorder.stop();
+                isRecording = false;
+            }
+        }
+
+        async function processRecording(audioBlob) {
+            try {
+                // Upload the recorded audio
+                const audioFile = new File([audioBlob], 'recording.wav', { type: 'audio/wav' });
+                const audioUrl = await websim.upload(audioFile);
+
+                // Generate unique style using LLM
+                const styleCompletion = await websim.chat.completions.create({
+                    messages: [{
+                        role: "system",
+                        content: `Generate a unique visual style for the text "Uh". 
+                        Respond with JSON only, no other text.
+                        {
+                            "color": "hex color code",
+                            "fontSize": "size with rem unit",
+                            "fontWeight": "css font weight",
+                            "fontFamily": "css font family",
+                            "textTransform": "css text transform",
+                            "letterSpacing": "css letter spacing"
+                        }`
+                    }, {
+                        role: "user",
+                        content: "Create a unique style that hasn't been used before"
+                    }],
+                    json: true
+                });
+
+                const style = JSON.parse(styleCompletion.content);
+
+                // Generate TTS with voice cloning
+                const ttsResult = await websim.textToSpeech({
+                    text: "Uh",
+                    voice_sample: audioUrl
+                });
+
+                // Save to database
+                await room.collection('uh').create({
+                    text: "Uh",
+                    style: style,
+                    audioUrl: ttsResult.url
+                });
+
+                display.className = '';
+                showCurrentUh();
+
+            } catch (error) {
+                console.error('Error processing recording:', error);
+                display.innerHTML = 'Uh?';
+                display.style.color = '#ff0000';
+            }
+        }
+
+        function showCurrentUh() {
+            if (uhs.length === 0) return;
+            
+            const uh = uhs[currentIndex];
+            display.innerHTML = uh.text;
+            display.className = '';
+            
+            // Apply style
+            display.style.color = uh.style.color;
+            display.style.fontSize = uh.style.fontSize || '8rem';
+            display.style.fontWeight = uh.style.fontWeight || 'bold';
+            display.style.fontFamily = uh.style.fontFamily || 'Arial, sans-serif';
+            display.style.textTransform = uh.style.textTransform || 'none';
+            display.style.letterSpacing = uh.style.letterSpacing || 'normal';
+        }
+
+        async function playCurrentUh() {
+            if (uhs.length === 0) return;
+            
+            const uh = uhs[currentIndex];
+            if (uh.audioUrl) {
+                const audio = new Audio(uh.audioUrl);
+                await audio.play();
+            }
+            
+            // Move to next Uh
+            currentIndex = (currentIndex + 1) % uhs.length;
+            showCurrentUh();
+        }
+
+        // Click handler
+        display.addEventListener('click', () => {
+            if (!display.innerHTML.includes('button') && !display.className.includes('spinning')) {
+                playCurrentUh();
+            }
+        });
+
+        // Start recording when user starts speaking (simple voice activity detection)
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && isRecording) {
+                e.preventDefault();
+                stopRecording();
+            }
+        });
+
+        // Initialize
+        loadUhs();
+    </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
