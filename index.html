@@ -92,6 +92,8 @@
 
         // Load existing Uhs
         async function loadUhs() {
+            // Wait a moment for initial data to load
+            await new Promise(resolve => setTimeout(resolve, 100));
             uhs = room.collection('uh').getList();
             if (uhs.length === 0) {
                 showPermissionRequest();
@@ -103,7 +105,7 @@
         // Subscribe to changes
         room.collection('uh').subscribe(function(updatedUhs) {
             uhs = updatedUhs;
-            if (uhs.length > 0 && display.innerHTML.includes('Uh?')) {
+            if (uhs.length > 0 && (display.innerHTML.includes('Uh?') || display.innerHTML.includes('button'))) {
                 showCurrentUh();
             }
         });
@@ -205,19 +207,22 @@
                 });
 
                 // Save to database
-                await room.collection('uh').create({
+                const newUh = await room.collection('uh').create({
                     text: "Uh",
                     style: style,
                     audioUrl: ttsResult.url
                 });
 
                 display.className = '';
-                showCurrentUh();
-
+                
+                // Set current index to the newest Uh (which will be at index 0 after update)
+                currentIndex = 0;
+                
             } catch (error) {
                 console.error('Error processing recording:', error);
                 display.innerHTML = 'Uh?';
                 display.style.color = '#ff0000';
+                display.className = '';
             }
         }
 
@@ -272,4 +277,3 @@
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-
