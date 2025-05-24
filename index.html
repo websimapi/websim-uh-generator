@@ -122,9 +122,48 @@
             25% { transform: translateX(-20px); }
             75% { transform: translateX(20px); }
         }
+
+        .disclaimer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 1;
+            transition: opacity 1s ease-out;
+        }
+
+        .disclaimer.fade-out {
+            opacity: 0;
+        }
+
+        .disclaimer-content {
+            text-align: center;
+            color: #fff;
+            font-size: 2rem;
+            max-width: 80%;
+            line-height: 1.5;
+            padding: 2rem;
+            border: 2px solid #ff6b6b;
+            border-radius: 15px;
+            background: rgba(255, 107, 107, 0.1);
+        }
     </style>
 </head>
 <body>
+    <div id="disclaimer" class="disclaimer">
+        <div class="disclaimer-content">
+            <strong>⚠️ Voice Cloning Notice ⚠️</strong><br><br>
+            This page uses voice cloning software.<br>
+            Please clone responsibly.<br><br>
+            <em>Do not use if you do not wish for your voice to be cloned!</em>
+        </div>
+    </div>
     <div id="uh-display">Uh</div>
 
     <script>
@@ -139,12 +178,27 @@
 
         // Load existing Uhs
         async function loadUhs() {
-            uhs = room.collection('uh').getList();
-            if (uhs.length === 0) {
-                showPermissionRequest();
-            } else {
-                showCurrentUh();
-            }
+            // Show disclaimer first
+            showDisclaimer();
+        }
+
+        function showDisclaimer() {
+            const disclaimer = document.getElementById('disclaimer');
+            
+            // Auto-fade after 7 seconds
+            setTimeout(() => {
+                disclaimer.classList.add('fade-out');
+                setTimeout(() => {
+                    disclaimer.style.display = 'none';
+                    // Now proceed with normal flow
+                    uhs = room.collection('uh').getList();
+                    if (uhs.length === 0) {
+                        showPermissionRequest();
+                    } else {
+                        showCurrentUh();
+                    }
+                }, 1000); // Wait for fade transition
+            }, 7000);
         }
 
         // Subscribe to changes
